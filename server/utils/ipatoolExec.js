@@ -2,6 +2,7 @@ const { execFile } = require('child_process');
 const { promisify } = require('util');
 const path = require('path');
 const { KEYCHAIN_PASSPHRASE } = require('../config/keychain');
+const appleAccounts = require('./appleAccounts');
 
 const execFileAsync = promisify(execFile);
 
@@ -12,6 +13,17 @@ const IPATOOL_EXEC_ENV = {
     ...process.env,
     DBUS_SESSION_BUS_ADDRESS: process.env.DBUS_SESSION_BUS_ADDRESS || 'unix:path=/nonexistent',
 };
+
+/**
+ * ipatool 的会话状态存放在 $HOME/.ipatool
+ * 多账号通过切换 HOME 隔离，未指定时使用当前激活账号
+ */
+function buildIpatoolEnv(homeDir) {
+    return {
+        ...IPATOOL_EXEC_ENV,
+        HOME: homeDir || appleAccounts.getActiveHomeSync(),
+    };
+}
 
 function appendCommonArgs(args) {
     return [
@@ -25,21 +37,25 @@ function appendCommonArgs(args) {
 /**
  * 以参数数组执行 ipatool（不经过 shell）
  * @param {string[]} args - 子命令及参数（不含公共 flag）
- * @param {{ timeout?: number, env?: NodeJS.ProcessEnv, maxBuffer?: number }} options
+ * @param {{ timeout?: number, env?: NodeJS.ProcessEnv, maxBuffer?: number, homeDir?: string }} options
+ *        homeDir 指定账号的 HOME（多账号切换）；不传则用当前激活账号
  * @returns {Promise<{ error: Error | null, stdout: string, stderr: string }>}
  */
 function execIpatool(args, options = {}) {
     const {
         timeout = 30000,
-        env = IPATOOL_EXEC_ENV,
+        env,
         maxBuffer = 10 * 1024 * 1024,
+        homeDir,
     } = options;
+
+    const finalEnv = env || buildIpatoolEnv(homeDir);
 
     return new Promise((resolve) => {
         execFile(
             IPATOOL_PATH,
             appendCommonArgs(args),
-            { timeout, env, maxBuffer },
+            { timeout, env: finalEnv, maxBuffer },
             (error, stdout, stderr) => {
                 resolve({
                     error: error || null,
@@ -83,6 +99,7 @@ function getIpatoolVersion() {
 module.exports = {
     IPATOOL_PATH,
     IPATOOL_EXEC_ENV,
+    buildIpatoolEnv,
     execIpatool,
     probeIpatoolVersion,
     getIpatoolVersion,

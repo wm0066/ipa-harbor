@@ -74,6 +74,7 @@ class Database {
 
                         this.ensureSettingsColumn()
                             .then(() => this.ensureAppVersionMetadataTable())
+                            .then(() => this.ensureAppleAccountsTable())
                             .then(() => this.ensurePasskeyTables())
                             .then(() => {
                                 this.ensureUpdateTrigger(tableExists, resolve, reject);
@@ -776,6 +777,199 @@ class Database {
                 createdAt,
             ]
         );
+    }
+
+    /**
+     * 多 Apple ID：账号表
+     * home_dir 相对于 data 根目录（'.' 表示旧版单账号目录），用于隔离 ipatool 会话
+     */
+    async ensureAppleAccountsTable() {
+        return new Promise((resolve, reject) => {
+            const createTableSQL = `
+                CREATE TABLE IF NOT EXISTS apple_accounts (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    email TEXT,
+                    label TEXT,
+                    home_dir TEXT NOT NULL,
+                    region TEXT,
+                    created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    last_used_at DATETIME
+                )
+            `;
+
+            this.db.run(createTableSQL, (err) => {
+                if (err) {
+                    console.error('创建 apple_accounts 表失败:', err.message);
+                    reject(err);
+                    return;
+                }
+
+                this.db.run(
+                    'CREATE INDEX IF NOT EXISTS idx_apple_accounts_email ON apple_accounts(email)',
+                    (indexErr) => {
+                        if (indexErr) {
+                            console.error('创建 apple_accounts 索引失败:', indexErr.message);
+                            reject(indexErr);
+                        } else {
+                            resolve();
+                        }
+                    }
+                );
+            });
+        });
+    }
+
+    mapAppleAccountRow(row) {
+        if (!row) {
+            return null;
+        }
+
+        return {
+            id: row.id,
+            email: row.email || null,
+            label: row.label || null,
+            homeDir: row.home_dir,
+            region: row.region || null,
+            createdAt: row.created_at,
+            lastUsedAt: row.last_used_at || null,
+        };
+    }
+
+    async listAppleAccounts() {
+        return new Promise((resolve, reject) => {
+            this.db.all(
+                'SELECT * FROM apple_accounts ORDER BY id ASC',
+                (err, rows) => {
+                    if (err) {
+                        reject(err);
+                    } else {
+                        resolve((rows || []).map((row) => this.mapAppleAccountRow(row)));
+                    }
+                }
+            );
+        });
+    }
+
+    async getAppleAccount(id) {
+        return new Promise((resolve, reject) => {
+            this.db.get(
+                'SELECT * FROM apple_accounts WHERE id = ?',
+                [id],
+                (err, row) => {
+                    if (err) {
+                        reject(err);
+                    } else {
+                        resolve(this.mapAppleAccountRow(row));
+                    }
+                }
+            );
+        });
+    }
+
+    async getAppleAccountByEmail(email) {
+        return new Promise((resolve, reject) => {
+            this.db.get(
+                'SELECT * FROM apple_accounts WHERE lower(email) = lower(?) ORDER BY id ASC LIMIT 1',
+                [email],
+                (err, row) => {
+                    if (err) {
+                        reject(err);
+                    } else {
+                        resolve(this.mapAppleAccountRow(row));
+                    }
+                }
+            );
+        });
+    }
+
+    async createAppleAccount({ email = null, label = null, homeDir }) {
+        return new Promise((resolve, reject) => {
+            this.db.run(
+                'INSERT INTO apple_accounts (email, label, home_dir) VALUES (?, ?, ?)',
+                [email, label, homeDir],
+                function onDone(err) {
+                    if (err) {
+                        reject(err);
+                    } else {
+                        resolve(this.lastID);
+                    }
+                }
+            );
+        });
+    }
+
+    async updateAppleAccount(id, fields = {}) {
+        const allowed = ['email', 'label', 'region'];
+        const sets = [];
+        const values = [];
+
+        for (const key of allowed) {
+            if (fields[key] !== undefined) {
+                sets.push(`${key} = ?`);
+                values.push(fields[key]);
+            }
+        }
+
+        if (sets.length === 0) {
+            return;
+        }
+
+        values.push(id);
+        return new Promise((resolve, reject) => {
+            this.db.run(
+                `UPDATE apple_accounts SET ${sets.join(', ')} WHERE id = ?`,
+                values,
+                (err) => {
+                    if (err) {
+                        reject(err);
+                    } else {
+                        resolve();
+                    }
+                }
+            );
+        });
+    }
+
+    async setAppleAccountHome(id, homeDir) {
+        return new Promise((resolve, reject) => {
+            this.db.run(
+                'UPDATE apple_accounts SET home_dir = ? WHERE id = ?',
+                [homeDir, id],
+                (err) => {
+                    if (err) {
+                        reject(err);
+                    } else {
+                        resolve();
+                    }
+                }
+            );
+        });
+    }
+
+    async touchAppleAccount(id) {
+        return new Promise((resolve) => {
+            this.db.run(
+                'UPDATE apple_accounts SET last_used_at = CURRENT_TIMESTAMP WHERE id = ?',
+                [id],
+                () => resolve()
+            );
+        });
+    }
+
+    async deleteAppleAccount(id) {
+        return new Promise((resolve, reject) => {
+            this.db.run(
+                'DELETE FROM apple_accounts WHERE id = ?',
+                [id],
+                (err) => {
+                    if (err) {
+                        reject(err);
+                    } else {
+                        resolve();
+                    }
+                }
+            );
+        });
     }
 
     /**

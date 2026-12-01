@@ -444,7 +444,17 @@
         "lanHttpsSaveFailed": "Failed to save LAN HTTPS settings",
         "lanHttpsRenewSuccess": "TLS certificate renewed",
         "lanHttpsRenewFailed": "Failed to renew TLS certificate",
-        "lanHttpsCaDownloadFailed": "Failed to download Root CA"
+        "lanHttpsCaDownloadFailed": "Failed to download Root CA",
+        "switchAppleId": "Switch Apple ID",
+        "addAppleId": "Add Apple ID",
+        "currentAccount": "Current",
+        "accountNotLoggedIn": "Not signed in",
+        "confirmDeleteAppleId": "Delete this Apple ID?",
+        "confirmDeleteAppleIdDetail": "The sign-in state and local session for {{email}} will be removed. Downloaded IPAs are not affected.",
+        "appleIdSwitched": "Apple ID switched",
+        "appleIdSwitchFailed": "Failed to switch Apple ID",
+        "appleIdDeleted": "Apple ID deleted",
+        "appleIdDeleteFailed": "Failed to delete Apple ID"
     },
     "lanCaInstall": {
         "title": "Trust Root CA",

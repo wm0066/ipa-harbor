@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
     Box,
     Card,
@@ -21,7 +21,7 @@ import {
 } from '@mui/joy';
 import { ArrowBack, ExpandMore } from '@mui/icons-material';
 import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
-import { login, revokeAuth, isRateLimitError, getAdminStatus, checkAppUpdate, resolveClientErrorMessage } from '../utils/api';
+import { login, revokeAuth, createAppleAccount, deleteAppleAccount, isRateLimitError, getAdminStatus, checkAppUpdate, resolveClientErrorMessage } from '../utils/api';
 import { useAppSession } from '../contexts/AppContext';
 import Swal from 'sweetalert2';
 import { useTranslation } from 'react-i18next';
@@ -44,6 +44,17 @@ const AppleIdLogin = () => {
     const navigate = useNavigate();
     const { setUser, user, isAuthenticated, checkAuthStatus, logout } = useAppSession();
     const prefersReducedMotion = useReducedMotion();
+
+    // 多账号：?add=1 表示新增账号，?account=<id> 表示为指定账号登录
+    const [searchParams] = useSearchParams();
+    const isAddMode = searchParams.get('add') === '1';
+    const targetAccountId = searchParams.get('account');
+    const [pendingAccountId, setPendingAccountId] = useState(null);
+
+    // 新增账号 / 为指定账号登录时，必须展示登录表单。
+    // 此时上下文里的 user 还是上一个账号的，不能据此渲染"已登录"卡片，
+    // 否则用户会被逼着先"撤销登录"才能加号。
+    const forceLoginForm = isAddMode || targetAccountId != null;
 
     const [formData, setFormData] = useState({
         email: '',
@@ -92,6 +103,15 @@ const AppleIdLogin = () => {
             document.body.style.overflow = previousOverflow;
         };
     }, []);
+
+    useEffect(() => {
+        // 进入新增/指定账号模式后，当前激活账号可能已变（或尚未登录），
+        // 拉一次真实状态，避免顶部/菜单显示上一个账号
+        if (forceLoginForm) {
+            checkAuthStatus();
+        }
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [forceLoginForm]);
 
     useEffect(() => {
         getAdminStatus()
@@ -293,11 +313,24 @@ const AppleIdLogin = () => {
         setLoading(true);
         setError('');
 
+        let createdAccountId = null;
+
         try {
+            // 新增账号：先创建隔离目录，再用该账号登录
+            let accountId = pendingAccountId ?? (targetAccountId ? Number(targetAccountId) : null);
+
+            if (isAddMode && accountId == null) {
+                const created = await createAppleAccount({ email: formData.email });
+                createdAccountId = created?.data?.id ?? null;
+                accountId = createdAccountId;
+                setPendingAccountId(accountId);
+            }
+
             const response = await login(
                 formData.email,
                 formData.password,
-                formData.twoFactor || null
+                formData.twoFactor || null,
+                accountId
             );
 
             if (response.needsTwoFactor) {
@@ -316,6 +349,15 @@ const AppleIdLogin = () => {
             if (error.needsTwoFactor) {
                 markTwoFactorRequired(formData.email, formData.password);
             } else {
+                // 新增账号登录失败时清掉刚建的空账号，避免列表里留下无用条目
+                if (createdAccountId != null) {
+                    try {
+                        await deleteAppleAccount(createdAccountId);
+                    } catch {
+                        /* 清理失败不影响主流程 */
+                    }
+                    setPendingAccountId(null);
+                }
                 setError(resolveClientErrorMessage(error));
             }
         } finally {
@@ -387,7 +429,7 @@ const AppleIdLogin = () => {
                 alignItems="center"
                 justifyContent="flex-start"
             >
-                {isAuthenticated ?
+                {isAuthenticated && !forceLoginForm ?
                     <Card sx={{ width: '100%', maxWidth: 400 }}>
                         <CardContent>
                             <h1>{t('ui.appleIdLoggedIn')}</h1>
@@ -600,7 +642,7 @@ const AppleIdLogin = () => {
                     </Card>}
 
                 {/* 常见问题折叠组件 */}
-                {!isAuthenticated && (
+                {(!isAuthenticated || forceLoginForm) && (
                     <Card sx={{ width: '100%', maxWidth: 400, mt: 2 }}>
                         <CardContent>
                             <Accordion expanded={faqExpanded} onChange={(event, isExpanded) => setFaqExpanded(isExpanded)}>

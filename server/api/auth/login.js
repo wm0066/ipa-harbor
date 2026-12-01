@@ -1,6 +1,9 @@
 const { enrichUserData } = require('../../utils/userRegion');
 const { parseIpatoolOutput } = require('../../utils/ipatoolOutput');
 const { clearIpatoolAccountCache } = require('../../utils/ipatoolAccount');
+const appleAccounts = require('../../utils/appleAccounts');
+const database = require('../../utils/database');
+const { invalidateSessionCache } = require('./accounts');
 const { sendSuccess, sendError } = require('../../utils/apiResponse');
 const { IPATOOL_PATH, execIpatool } = require('../../utils/ipatoolExec');
 
@@ -14,8 +17,8 @@ const INFO_TIMEOUT_MS = 60000;
  * @param {number} timeoutMs - 超时时间（毫秒）
  * @returns {Promise} 返回Promise对象
  */
-async function executeIpatool(args, timeoutMs = INFO_TIMEOUT_MS) {
-    const { error, stdout, stderr } = await execIpatool(args, { timeout: timeoutMs });
+async function executeIpatool(args, timeoutMs = INFO_TIMEOUT_MS, homeDir) {
+    const { error, stdout, stderr } = await execIpatool(args, { timeout: timeoutMs, homeDir });
     const parsed = parseIpatoolOutput(stdout, stderr);
 
     if (parsed.needsTwoFactor) {
@@ -64,7 +67,7 @@ function sendIpatoolError(res, statusCode, rawError, knownError = null) {
  */
 async function loginHandler(req, res) {
     try {
-        const { email, password, twoFactor } = req.body;
+        const { email, password, twoFactor, accountId } = req.body;
 
         // 参数验证
         if (!email || !password) {
@@ -76,6 +79,31 @@ async function loginHandler(req, res) {
             });
         }
 
+        // 确定目标账号：指定 accountId > 当前激活账号 > 自动新建
+        let account = null;
+        if (accountId != null) {
+            account = await database.getAppleAccount(Number(accountId));
+            if (!account) {
+                return sendError(res, 404, {
+                    message: '指定的 Apple ID 账号不存在',
+                    errorMessageCode: 'APPLE_ACCOUNT_NOT_FOUND',
+                    error: 'Account not found',
+                });
+            }
+        } else {
+            account = await appleAccounts.getActiveAccount();
+            if (!account) {
+                account = await appleAccounts.createAccount({ email });
+            }
+        }
+
+        // 登录的账号即为当前使用账号
+        if (account.id !== (await appleAccounts.getActiveAccount())?.id) {
+            await appleAccounts.setActiveAccount(account.id);
+        }
+
+        const accountHome = appleAccounts.resolveHome(account);
+
         const loginArgs = ['auth', 'login', '-e', email, '-p', password];
         if (twoFactor) {
             loginArgs.push('--auth-code', twoFactor);
@@ -84,7 +112,7 @@ async function loginHandler(req, res) {
         console.log(`执行登录命令: ${IPATOOL_PATH} auth login -e ${email} -p ***${twoFactor ? ' --auth-code ***' : ''}`);
 
         try {
-            const result = await executeIpatool(loginArgs, LOGIN_TIMEOUT_MS);
+            const result = await executeIpatool(loginArgs, LOGIN_TIMEOUT_MS, accountHome);
 
             if (result.needsTwoFactor) {
                 return sendError(res, 200, {
@@ -105,10 +133,23 @@ async function loginHandler(req, res) {
                 });
             }
 
-            clearIpatoolAccountCache();
+            clearIpatoolAccountCache(accountHome);
+            invalidateSessionCache(accountHome);
+
+            // 记录/更新该账号的邮箱，便于前端展示
+            const loggedInEmail = result.data?.email || email;
+            try {
+                await database.updateAppleAccount(account.id, {
+                    email: loggedInEmail,
+                    label: account.label || null,
+                });
+                await database.touchAppleAccount(account.id);
+            } catch (updateError) {
+                console.warn('更新账号记录失败:', updateError.message);
+            }
 
             try {
-                const infoResult = await executeIpatool(['auth', 'info'], INFO_TIMEOUT_MS);
+                const infoResult = await executeIpatool(['auth', 'info'], INFO_TIMEOUT_MS, accountHome);
 
                 if (infoResult.success && infoResult.data?.email) {
                     const userData = await enrichUserData(infoResult.data);

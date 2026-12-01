@@ -1,4 +1,5 @@
 const { clearIpatoolAccountCache } = require('../../utils/ipatoolAccount');
+const appleAccounts = require('../../utils/appleAccounts');
 const { sendSuccess, sendError } = require('../../utils/apiResponse');
 const { execIpatool } = require('../../utils/ipatoolExec');
 
@@ -7,8 +8,8 @@ const { execIpatool } = require('../../utils/ipatoolExec');
  * @param {string[]} args - ipatool 子命令参数
  * @returns {Promise} 返回Promise对象
  */
-async function executeIpatool(args) {
-    const { error, stdout, stderr } = await execIpatool(args, { timeout: 15000 });
+async function executeIpatool(args, homeDir) {
+    const { error, stdout, stderr } = await execIpatool(args, { timeout: 15000, homeDir });
 
     if (error) {
         throw {
@@ -38,13 +39,19 @@ async function executeIpatool(args) {
  */
 async function revokeHandler(req, res) {
     try {
-        // console.log('执行撤销认证命令');
+        // 撤销指定账号；未指定时撤销当前激活账号
+        const accountId = req.body?.accountId;
+        const account = accountId != null
+            ? await require('../../utils/database').getAppleAccount(Number(accountId))
+            : await appleAccounts.getActiveAccount();
+
+        const accountHome = account ? appleAccounts.resolveHome(account) : undefined;
 
         try {
-            const result = await executeIpatool(['auth', 'revoke']);
+            const result = await executeIpatool(['auth', 'revoke'], accountHome);
 
             if (result.success) {
-                clearIpatoolAccountCache();
+                clearIpatoolAccountCache(accountHome);
                 return sendSuccess(res, {
                     message: '撤销认证成功',
                     errorMessageCode: 'AUTH_REVOKE_SUCCESS',

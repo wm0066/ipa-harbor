@@ -10,10 +10,8 @@ const KEYCHAIN_SERVICE = 'ipatool-auth.service';
 const ACCOUNT_KEY = 'account';
 const CACHE_TTL_MS = 60 * 1000;
 
-let accountCache = {
-    data: null,
-    expiresAt: 0,
-};
+/** 按 HOME 缓存账号信息，多账号各自独立 */
+const accountCache = new Map();
 
 function parseAccountPayload(payload) {
     if (!payload) {
@@ -67,8 +65,9 @@ async function readAccountFromMacKeychain() {
     return normalizeKeyringItem(JSON.parse(stdout.trim()));
 }
 
-async function readAccountFromFileKeychain() {
-    const accountPath = path.join(os.homedir(), '.ipatool', ACCOUNT_KEY);
+async function readAccountFromFileKeychain(homeDir) {
+    const baseDir = homeDir || os.homedir();
+    const accountPath = path.join(baseDir, '.ipatool', ACCOUNT_KEY);
 
     let encrypted;
     try {
@@ -101,7 +100,7 @@ async function readAccountFromFileKeychain() {
     return normalizeKeyringItem(item);
 }
 
-async function readIpatoolAccount() {
+async function readIpatoolAccount(homeDir) {
     if (process.platform === 'darwin') {
         try {
             return await readAccountFromMacKeychain();
@@ -111,31 +110,50 @@ async function readIpatoolAccount() {
     }
 
     try {
-        return await readAccountFromFileKeychain();
+        return await readAccountFromFileKeychain(homeDir);
     } catch (error) {
         return null;
     }
 }
 
-async function getIpatoolAccount() {
-    if (accountCache.data && Date.now() < accountCache.expiresAt) {
-        return accountCache.data;
+/** 未指定时取当前激活账号的 HOME（延迟 require 避免循环依赖） */
+function resolveHome(homeDir) {
+    if (homeDir) {
+        return homeDir;
     }
 
-    const account = await readIpatoolAccount();
-    accountCache = {
+    try {
+        return require('./appleAccounts').getActiveHomeSync();
+    } catch {
+        return os.homedir();
+    }
+}
+
+async function getIpatoolAccount(homeDir) {
+    const home = resolveHome(homeDir);
+    const cached = accountCache.get(home);
+
+    if (cached && Date.now() < cached.expiresAt) {
+        return cached.data;
+    }
+
+    const account = await readIpatoolAccount(home);
+    accountCache.set(home, {
         data: account,
         expiresAt: Date.now() + CACHE_TTL_MS,
-    };
+    });
 
     return account;
 }
 
-function clearIpatoolAccountCache() {
-    accountCache = {
-        data: null,
-        expiresAt: 0,
-    };
+/** 清空缓存；传入 homeDir 时只清该账号 */
+function clearIpatoolAccountCache(homeDir) {
+    if (homeDir) {
+        accountCache.delete(homeDir);
+        return;
+    }
+
+    accountCache.clear();
 }
 
 module.exports = {

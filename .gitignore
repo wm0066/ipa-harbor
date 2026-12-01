@@ -13,3 +13,6 @@ server/data/.ipatool/*
 ipatool/
 
 docs/
+# 运行数据（含 Apple ID 会话与管理员库，禁止提交）
+data/
+backups/

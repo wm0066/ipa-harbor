@@ -97,20 +97,9 @@ function AppShellNavigation({
             <Stack direction="row" spacing={1} alignItems="center" sx={{ display: { xs: 'none', sm: 'flex' } }}>
                 {visibleNavItems.map(renderNavButton)}
 
-                {isAuthenticated ? (
-                    <UserStatus />
-                ) : (
-                    <Badge color="danger" size="md">
-                        <Button
-                            variant="outlined"
-                            size="sm"
-                            onClick={() => onNavigate('/apple-id')}
-                            color="danger"
-                        >
-                            {t('ui.needAppleIdLogin')}
-                        </Button>
-                    </Badge>
-                )}
+                {/* 未登录时也交给 UserStatus：它内部会按是否存在其他账号，
+                    决定显示"登录"按钮还是可切换的账号下拉，避免用户切到未登录账号后无路可退 */}
+                <UserStatus />
                 <LanguageSwitcher />
             </Stack>
 
@@ -123,20 +112,7 @@ function AppShellNavigation({
                     position: 'relative',
                 }}
             >
-                {isAuthenticated ? (
-                    !menuMounted && <UserStatus />
-                ) : (
-                    <Badge color="danger" size="md">
-                        <Button
-                            variant="outlined"
-                            size="sm"
-                            onClick={() => onNavigate('/apple-id')}
-                            color="danger"
-                        >
-                            {t('ui.needAppleIdLogin')}
-                        </Button>
-                    </Badge>
-                )}
+                {isAuthenticated ? !menuMounted && <UserStatus /> : <UserStatus />}
                 <IconButton
                     variant="plain"
                     color="neutral"

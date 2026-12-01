@@ -13,6 +13,7 @@ const wsManager = require('./utils/websocketServer');
 const { getTaskManager } = require('./api/dl-manager/taskManager');
 const ProgressParser = require('./utils/progressParser');
 const database = require('./utils/database');
+const appleAccounts = require('./utils/appleAccounts');
 const { migrateExistingJsonSidecars } = require('./utils/versionMetadata');
 const { authenticateToken } = require('./middleware/auth');
 const { sendError } = require('./utils/apiResponse');
@@ -291,6 +292,7 @@ async function startHttpServer() {
     try {
         await bootstrapAdminStartup();
         await database.init();
+        await appleAccounts.initAppleAccounts();
         await syncSetupMarkerWithUsers(database);
         await migrateExistingJsonSidecars();
         await passkeyService.runChallengeCleanupOnStartup();

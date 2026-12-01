@@ -1,0 +1,35 @@
+# 使用官方镜像（无需构建，最省事）
+# 用法：docker compose -f docker-compose.official.yml up -d
+services:
+  ipa-harbor:
+    image: uuphy/ipa-harbor:latest
+    container_name: ipa-harbor
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-3388}:3080"
+      - "${HTTPS_PORT:-3443}:3443"
+    environment:
+      NODE_ENV: production
+      PORT: 3080
+      HTTPS_PORT: 3443
+      DBUS_SESSION_BUS_ADDRESS: unix:path=/nonexistent
+      TZ: ${TZ:-Asia/Shanghai}
+      KEYCHAIN_PASSPHRASE: ${KEYCHAIN_PASSPHRASE:?请在 .env 中设置 KEYCHAIN_PASSPHRASE}
+      ADMIN_INIT_PIN: ${ADMIN_INIT_PIN:?请在 .env 中设置 ADMIN_INIT_PIN}
+      JWT_SECRET: ${JWT_SECRET:-}
+      ALLOWED_DOMAINS: ${ALLOWED_DOMAINS:-}
+      ALLOW_LAN_ACCESS: ${ALLOW_LAN_ACCESS:-true}
+      TRUST_PROXY: ${TRUST_PROXY:-}
+    volumes:
+      - ipa_data:/app/data
+      - ./certs:/app/certs
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:3080/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+volumes:
+  ipa_data:
+    name: ipa_harbor_data

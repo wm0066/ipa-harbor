@@ -1,0 +1,55 @@
+services:
+  ipa-harbor:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        APP_VERSION: ${APP_VERSION:-0.1.18}
+    image: ${IMAGE_NAME:-ipa-harbor:latest}
+    container_name: ipa-harbor
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-3388}:3080"
+      # 不用内置 HTTPS 时可注释掉下面这行
+      - "${HTTPS_PORT:-3443}:3443"
+    environment:
+      NODE_ENV: production
+      PORT: 3080
+      HTTPS_PORT: 3443
+      # Linux 容器无 GUI keyring，避免 dbus 阻塞 ipatool 登录
+      DBUS_SESSION_BUS_ADDRESS: unix:path=/nonexistent
+      TZ: ${TZ:-Asia/Shanghai}
+      KEYCHAIN_PASSPHRASE: ${KEYCHAIN_PASSPHRASE:?请在 .env 中设置 KEYCHAIN_PASSPHRASE}
+      ADMIN_INIT_PIN: ${ADMIN_INIT_PIN:?请在 .env 中设置 ADMIN_INIT_PIN}
+      JWT_SECRET: ${JWT_SECRET:-}
+      ALLOWED_DOMAINS: ${ALLOWED_DOMAINS:-}
+      ALLOW_LAN_ACCESS: ${ALLOW_LAN_ACCESS:-true}
+      TRUST_PROXY: ${TRUST_PROXY:-}
+      ENABLE_AUTO_CERT: ${ENABLE_AUTO_CERT:-}
+      LAN_IP: ${LAN_IP:-}
+      LAN_HOSTNAME: ${LAN_HOSTNAME:-}
+      MAX_CONCURRENT_DOWNLOADS: ${MAX_CONCURRENT_DOWNLOADS:-2}
+      ENABLE_MORE_LOGS: ${ENABLE_MORE_LOGS:-false}
+      # 可选：Apple 认证接口 gsa.apple.com 对机房 IP 返回 503 时，用代理换出口 IP
+      # ipatool 会遵循 Go 的 HTTPS_PROXY 约定
+      HTTPS_PROXY: ${HTTPS_PROXY:-}
+      HTTP_PROXY: ${HTTP_PROXY:-}
+      NO_PROXY: ${NO_PROXY:-}
+    volumes:
+      # 持久化：IPA 文件、下载临时文件、users.db、ipatool 配置($HOME/.ipatool)
+      # 绑定到工作区目录，随项目文件一起保留；容器内以 uid 1001 运行，目录需 chown 1001:1001
+      - ./data:/app/data
+      # 内置 HTTPS 证书（server.crt / server.key），不用可注释
+      - ./certs:/app/certs
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:3080/health || exit 1"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+

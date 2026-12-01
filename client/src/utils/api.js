@@ -161,9 +161,56 @@ export async function getUserInfo() {
 /**
  * 撤销认证
  */
-export async function revokeAuth() {
+export async function revokeAuth(accountId = null) {
+    const body = accountId != null ? JSON.stringify({ accountId }) : undefined;
     return apiRequest('/v1/auth/revoke', {
+        method: 'POST',
+        ...(body ? { body } : {})
+    });
+}
+
+/**
+ * 获取 Apple ID 账号列表
+ */
+export async function getAppleAccounts() {
+    return apiRequest('/v1/auth/accounts');
+}
+
+/**
+ * 新建 Apple ID 账号（仅创建隔离目录，登录仍走 login）
+ */
+export async function createAppleAccount(payload = {}) {
+    return apiRequest('/v1/auth/accounts', {
+        method: 'POST',
+        body: JSON.stringify(payload)
+    });
+}
+
+/**
+ * 切换当前 Apple ID 账号
+ */
+export async function switchAppleAccount(accountId) {
+    return apiRequest(`/v1/auth/accounts/${accountId}/switch`, {
         method: 'POST'
+    });
+}
+
+/**
+ * 修改账号备注名
+ */
+export async function updateAppleAccount(accountId, payload = {}) {
+    return apiRequest(`/v1/auth/accounts/${accountId}`, {
+        method: 'PATCH',
+        body: JSON.stringify(payload)
+    });
+}
+
+/**
+ * 删除 Apple ID 账号
+ */
+export async function deleteAppleAccount(accountId) {
+    return apiRequest(`/v1/auth/accounts/${accountId}`, {
+        method: 'DELETE'
     });
 }
 
@@ -173,10 +220,13 @@ export async function revokeAuth() {
  * @param {string} password - 密码
  * @param {string} twoFactor - 二次验证码（可选）
  */
-export async function login(email, password, twoFactor = null) {
+export async function login(email, password, twoFactor = null, accountId = null) {
     const body = { email, password };
     if (twoFactor) {
         body.twoFactor = twoFactor;
+    }
+    if (accountId != null) {
+        body.accountId = accountId;
     }
 
     return apiRequest('/v1/auth/login', {

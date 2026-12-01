@@ -444,7 +444,17 @@
         "lanHttpsRenewSuccess": "TLS 证书已续签",
         "lanHttpsRenewFailed": "续签 TLS 证书失败",
         "lanHttpsCaDownloadFailed": "下载 Root CA 失败",
-        "requestFailed": "请求失败 ({{status}})"
+        "requestFailed": "请求失败 ({{status}})",
+        "switchAppleId": "切换 Apple ID",
+        "addAppleId": "添加 Apple ID",
+        "currentAccount": "当前",
+        "accountNotLoggedIn": "未登录",
+        "confirmDeleteAppleId": "删除该 Apple ID？",
+        "confirmDeleteAppleIdDetail": "{{email}} 的登录状态与本地会话将被清除，已下载的 IPA 不受影响。",
+        "appleIdSwitched": "已切换 Apple ID",
+        "appleIdSwitchFailed": "切换 Apple ID 失败",
+        "appleIdDeleted": "已删除 Apple ID",
+        "appleIdDeleteFailed": "删除 Apple ID 失败"
     },
     "lanCaInstall": {
         "title": "信任 Root CA",
